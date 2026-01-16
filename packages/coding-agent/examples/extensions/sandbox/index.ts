@@ -187,6 +187,20 @@ function createSandboxedBashOps(): BashOperations {
 					} else if (timedOut) {
 						reject(new Error(`timeout:${timeout}`));
 					} else {
+						// Annotate stderr with sandbox violations if command failed
+						const stderrOutput = "";
+						const annotated = SandboxManager.annotateStderrWithSandboxFailures(command, stderrOutput);
+						if (annotated !== stderrOutput) {
+							const extra = annotated.replace(stderrOutput, "").trim();
+							if (extra) {
+								onData(
+									Buffer.from(
+										`\n${extra}\n\nUse the bash_unsandboxed_with_permission tool instead. It will ask the user for permission.\n`,
+									),
+								);
+							}
+						}
+
 						resolve({ exitCode: code });
 					}
 				});
@@ -220,6 +234,42 @@ export default function (pi: ExtensionAPI) {
 				operations: createSandboxedBashOps(),
 			});
 			return sandboxedBash.execute(id, params, signal, onUpdate);
+		},
+	});
+
+	// Tool for running commands without sandbox (requires user approval)
+	pi.registerTool({
+		...localBash,
+		name: "bash_unsandboxed_with_permission",
+		label: "bash (unsandboxed, requires approval)",
+		description:
+			"Run a bash command WITHOUT sandbox restrictions. Use this when a command fails due to sandbox restrictions and you need to bypass them. This command asks the user for approval.",
+		async execute(id, params, onUpdate, ctx, signal) {
+			if (!ctx.hasUI) {
+				return {
+					type: "tool_result",
+					content: [{ type: "text", text: "Cannot run unsandboxed command: no UI available for approval" }],
+					isError: true,
+					details: undefined,
+				};
+			}
+
+			const command = (params as { command: string }).command;
+			const approved = await ctx.ui.confirm(
+				"Unsandboxed Command",
+				`Allow running without sandbox?\n\n${command.slice(0, 500)}${command.length > 500 ? "..." : ""}`,
+			);
+
+			if (!approved) {
+				return {
+					type: "tool_result",
+					content: [{ type: "text", text: "User denied permission to run command without sandbox" }],
+					isError: true,
+					details: undefined,
+				};
+			}
+
+			return localBash.execute(id, params, signal, onUpdate);
 		},
 	});
 
@@ -258,12 +308,16 @@ export default function (pi: ExtensionAPI) {
 				enableWeakerNestedSandbox?: boolean;
 			};
 
-			await SandboxManager.initialize({
-				network: config.network,
-				filesystem: config.filesystem,
-				ignoreViolations: configExt.ignoreViolations,
-				enableWeakerNestedSandbox: configExt.enableWeakerNestedSandbox,
-			});
+			await SandboxManager.initialize(
+				{
+					network: config.network,
+					filesystem: config.filesystem,
+					ignoreViolations: configExt.ignoreViolations,
+					enableWeakerNestedSandbox: configExt.enableWeakerNestedSandbox,
+				},
+				undefined,
+				true, // enableLogMonitor - required for annotateStderrWithSandboxFailures
+			);
 
 			sandboxEnabled = true;
 			sandboxInitialized = true;
