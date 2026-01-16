@@ -44,6 +44,7 @@ import { join } from "node:path";
 import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { type BashOperations, createBashTool } from "@mariozechner/pi-coding-agent";
+import { Text } from "@mariozechner/pi-tui";
 
 interface SandboxConfig extends SandboxRuntimeConfig {
 	enabled?: boolean;
@@ -52,24 +53,39 @@ interface SandboxConfig extends SandboxRuntimeConfig {
 const DEFAULT_CONFIG: SandboxConfig = {
 	enabled: true,
 	network: {
-		allowedDomains: [
-			"npmjs.org",
-			"*.npmjs.org",
-			"registry.npmjs.org",
-			"registry.yarnpkg.com",
-			"pypi.org",
-			"*.pypi.org",
-			"github.com",
-			"*.github.com",
-			"api.github.com",
-			"raw.githubusercontent.com",
-		],
+		allowedDomains: [],
 		deniedDomains: [],
 	},
 	filesystem: {
-		denyRead: ["~/.ssh", "~/.aws", "~/.gnupg"],
-		allowWrite: [".", "/tmp"],
-		denyWrite: [".env", ".env.*", "*.pem", "*.key"],
+		denyRead: [
+			"~/.ssh",
+			"~/.aws",
+			"~/.gnupg",
+			"~/.claude",
+			".claude",
+			"~/.pi",
+			".pi"
+		],
+		allowWrite: [
+			"/dev/stdout",
+			"/dev/stderr",
+			"/dev/null",
+			"/dev/tty",
+			"/dev/dtracehelper",
+			"/dev/autofs_nowait",
+			"/tmp/pi",
+			"/private/tmp/pi",
+			".",
+		],
+		denyWrite: [
+			".env",
+			".env.*",
+			"*.pem",
+			"*.key",
+			".claude",
+			".pi"
+		],
+		allowGitConfig: false,
 	},
 };
 
@@ -241,9 +257,13 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		...localBash,
 		name: "bash_unsandboxed_with_permission",
-		label: "bash (unsandboxed, requires approval)",
+		label: "bash (unsandboxed)",
 		description:
 			"Run a bash command WITHOUT sandbox restrictions. Use this when a command fails due to sandbox restrictions and you need to bypass them. This command asks the user for approval.",
+		renderCall: (args, theme) => {
+			const command = args?.command || "...";
+			return new Text(theme.fg("toolTitle", theme.bold(`[unsandboxed] $ ${command}`)), 0, 0);
+		},
 		async execute(id, params, onUpdate, ctx, signal) {
 			if (!ctx.hasUI) {
 				return {
