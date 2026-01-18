@@ -57,15 +57,7 @@ const DEFAULT_CONFIG: SandboxConfig = {
 		deniedDomains: [],
 	},
 	filesystem: {
-		denyRead: [
-			"~/.ssh",
-			"~/.aws",
-			"~/.gnupg",
-			"~/.claude",
-			".claude",
-			"~/.pi",
-			".pi"
-		],
+		denyRead: ["~/.ssh", "~/.aws", "~/.gnupg", "~/.claude", ".claude", "~/.pi", ".pi"],
 		allowWrite: [
 			"/dev/stdout",
 			"/dev/stderr",
@@ -77,14 +69,7 @@ const DEFAULT_CONFIG: SandboxConfig = {
 			"/private/tmp/pi",
 			".",
 		],
-		denyWrite: [
-			".env",
-			".env.*",
-			"*.pem",
-			"*.key",
-			".claude",
-			".pi"
-		],
+		denyWrite: [".env", ".env.*", "*.pem", "*.key", ".claude", ".pi"],
 		allowGitConfig: false,
 	},
 };
